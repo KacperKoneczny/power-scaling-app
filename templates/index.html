@@ -1,6 +1,110 @@
 {% extends "base.html" %}
-{# Placeholder until the battle page is built in Phase 4. #}
 {% block content %}
-  <h1>Power Scaling</h1>
-  <p>Type in two combatants and an AI decides who wins. Names can be up to {{ max_name_chars }} characters.</p>
+<header class="site-header">
+  <h1 class="logo">Power <span>Scaling</span></h1>
+  <p class="tagline">Two combatants enter. The AI decides who leaves.</p>
+</header>
+
+<main>
+  <form id="battle-form" class="matchup" novalidate>
+    <div class="fighter-input side-a">
+      <label for="fighter-a">Fighter A</label>
+      <input id="fighter-a" name="a" type="text" maxlength="{{ max_name_chars }}"
+             autocomplete="off" spellcheck="false" placeholder="Goku">
+    </div>
+    <div class="vs" aria-hidden="true">VS</div>
+    <div class="fighter-input side-b">
+      <label for="fighter-b">Fighter B</label>
+      <input id="fighter-b" name="b" type="text" maxlength="{{ max_name_chars }}"
+             autocomplete="off" spellcheck="false" placeholder="Superman">
+    </div>
+
+    <div class="controls">
+      <button type="button" id="random-btn" class="btn btn-ghost">🎲 Random matchup</button>
+      <button type="submit" id="fight-btn" class="btn btn-fight">Fight!</button>
+    </div>
+    <p class="hint">Anyone or anything, up to {{ max_name_chars }} characters each.</p>
+  </form>
+
+  <p id="error" class="error" role="alert" hidden></p>
+
+  {# The versus splash shown while the AI decides. #}
+  <section id="loading" class="splash" hidden aria-live="polite">
+    <div class="splash-names">
+      <span class="splash-name side-a" id="splash-a"></span>
+      <span class="splash-vs" aria-hidden="true">VS</span>
+      <span class="splash-name side-b" id="splash-b"></span>
+    </div>
+    <p class="splash-text"><span id="splash-line">Analysing the combatants…</span></p>
+    <p class="splash-timer"><span id="splash-seconds">0</span> s. Free models can take up to a minute.</p>
+  </section>
+
+  <section id="result" class="result" hidden>
+    <h2 class="sr-only" id="result-heading" tabindex="-1">Result</h2>
+
+    <div class="reveal cards" data-step="1">
+      <article class="card side-a" id="card-a">
+        <p class="card-side">Fighter A</p>
+        <h3 class="card-name"></h3>
+        <p class="card-version"></p>
+        <p class="card-summary"></p>
+        <h4>Notable feats</h4>
+        <ul class="card-feats"></ul>
+        <h4>Weaknesses</h4>
+        <ul class="card-weaknesses"></ul>
+        <p class="card-source" hidden></p>
+      </article>
+      <article class="card side-b" id="card-b">
+        <p class="card-side">Fighter B</p>
+        <h3 class="card-name"></h3>
+        <p class="card-version"></p>
+        <p class="card-summary"></p>
+        <h4>Notable feats</h4>
+        <ul class="card-feats"></ul>
+        <h4>Weaknesses</h4>
+        <ul class="card-weaknesses"></ul>
+        <p class="card-source" hidden></p>
+      </article>
+    </div>
+
+    <div class="reveal panel stats" data-step="2">
+      <h3 class="section-title">Stats</h3>
+      <div class="stats-legend">
+        <span class="side-a" id="legend-a"></span>
+        <span class="side-b" id="legend-b"></span>
+      </div>
+      <div id="stat-rows"></div>
+      <p class="stats-note">0 is nothing at all, 30 an ordinary adult, 50 a peak human, 90 and up planet-level or beyond.</p>
+    </div>
+
+    <div class="reveal panel fight" data-step="3">
+      <h3 class="section-title">The fight</h3>
+      <div id="fight-text"></div>
+    </div>
+
+    <div class="reveal panel verdict" data-step="4" id="verdict">
+      <h3 class="section-title">Verdict</h3>
+      <p class="verdict-winner"><span id="verdict-name"></span> <span id="verdict-wins"></span></p>
+      <p class="verdict-confidence" id="verdict-confidence"></p>
+      <p class="verdict-draw" id="verdict-draw" hidden></p>
+      <div id="verdict-factors-wrap">
+        <h4>Deciding factors</h4>
+        <ul id="verdict-factors"></ul>
+      </div>
+      <p class="closing-line" id="closing-line"></p>
+    </div>
+
+    <div class="reveal result-footer" data-step="4">
+      <button type="button" id="again-btn" class="btn btn-fight">Fight again</button>
+      <p class="meta" id="result-meta"></p>
+    </div>
+  </section>
+</main>
+
+{# Read by battle.js with JSON.parse. tojson escapes <, > and &, so names can't end this tag. #}
+<script id="matchups-data" type="application/json">{{ matchups|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/battle.js') }}" defer></script>
 {% endblock %}

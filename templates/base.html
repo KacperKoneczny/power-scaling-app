@@ -6,8 +6,11 @@
   {# battle.js sends this token in the X-CSRFToken header with each fight. #}
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}Power Scaling{% endblock %}</title>
+  <link rel="icon" href="data:,">  {# No icon, and no /favicon.ico request. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
   {% block content %}{% endblock %}
+  {% block scripts %}{% endblock %}
 </body>
 </html>

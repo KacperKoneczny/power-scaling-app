@@ -8,7 +8,8 @@ import os
 import secrets
 import sqlite3
 import unicodedata
-from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -17,7 +18,9 @@ from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.exceptions import HTTPException
 
 import battle_ai
+import research
 from battle_ai import BattleError
+from matchups import MATCHUPS
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env", override=True)  # .env wins over values left in the terminal.
@@ -25,6 +28,9 @@ load_dotenv(BASE_DIR / ".env", override=True)  # .env wins over values left in t
 # The debugger lets anyone who can open the page run Python code, so it's off unless FLASK_DEBUG=1.
 DEBUG = os.environ.get("FLASK_DEBUG") == "1"
 MAX_NAME_CHARS = battle_ai.MAX_NAME_CHARS
+# How long a wiki lookup is reused. "Nothing found" is checked again sooner, in case a page is added.
+LOOKUP_FOUND_DAYS = 30
+LOOKUP_MISSING_DAYS = 1
 
 # Status code for each BattleError kind. The message comes from BattleError itself.
 ERROR_STATUS = {
@@ -81,6 +87,16 @@ def init_db():
             )
             """
         )
+        # One row per fighter name: the wiki note found for it, or NULL when nothing was found.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS lookups (
+                name_key TEXT PRIMARY KEY,
+                note TEXT,
+                fetched_at TEXT NOT NULL
+            )
+            """
+        )
     conn.close()
 
 
@@ -98,6 +114,8 @@ def swap_sides(result):
     swapped["fighter_a"], swapped["fighter_b"] = result["fighter_b"], result["fighter_a"]
     swapped["stats"] = {"a": result["stats"]["b"], "b": result["stats"]["a"]}
     swapped["winner"] = {"a": "b", "b": "a"}.get(result["winner"], result["winner"])
+    if isinstance(result.get("sources"), dict):  # Results saved before wiki lookups have none.
+        swapped["sources"] = {"a": result["sources"].get("b"), "b": result["sources"].get("a")}
     return swapped
 
 
@@ -140,6 +158,84 @@ def save_result(key_a, key_b, name_a, name_b, result, model):
     finally:
         conn.close()
     return created_at
+
+
+# ---------- Wiki lookups ----------
+
+def load_lookup(name_key):
+    """(True, note or None) for a saved lookup that's still fresh, or (False, None)."""
+    conn = db()
+    try:
+        row = conn.execute(
+            "SELECT note, fetched_at FROM lookups WHERE name_key = ?", (name_key,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return False, None
+    try:
+        note = json.loads(row["note"]) if row["note"] is not None else None
+        fetched_at = datetime.fromisoformat(row["fetched_at"])
+    except ValueError:
+        return False, None
+    days = LOOKUP_FOUND_DAYS if note else LOOKUP_MISSING_DAYS
+    if datetime.now(timezone.utc) - fetched_at > timedelta(days=days):
+        return False, None
+    return True, note
+
+
+def save_lookup(name_key, note):
+    fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    conn = db()
+    try:
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO lookups (name_key, note, fetched_at) VALUES (?, ?, ?)
+                ON CONFLICT (name_key) DO UPDATE SET
+                    note = excluded.note, fetched_at = excluded.fetched_at
+                """,
+                (name_key, json.dumps(note, ensure_ascii=False) if note else None, fetched_at),
+            )
+    finally:
+        conn.close()
+
+
+def look_up_fighters(names):
+    """A wiki note (or None) for each name. Saved lookups are reused, and the rest are looked up
+    at the same time. A failed lookup gives None, so the fight goes ahead without notes."""
+    keys = [name.casefold() for name in names]
+    notes, missing = {}, []
+    for key in keys:
+        found, note = load_lookup(key)
+        if found:
+            notes[key] = note
+        elif key not in missing:
+            missing.append(key)
+
+    def fetch(key):
+        name = names[keys.index(key)]
+        try:
+            note, complete = research.look_up(name)
+        except Exception:  # A lookup must never stop the fight.
+            log.exception("Wiki lookup for %r failed", name)
+            return None
+        if complete:  # Not saved after an error, since a better page may have been missed.
+            save_lookup(key, note)
+        return note
+
+    if missing:
+        with ThreadPoolExecutor(max_workers=len(missing)) as pool:
+            for key, note in zip(missing, pool.map(fetch, missing)):
+                notes[key] = note
+    return [notes[key] for key in keys]
+
+
+def source_of(note):
+    """The part of a note shown on the page: the wiki's name, the page title and its link."""
+    if not note:
+        return None
+    return {"site": note["site"], "title": note["title"], "url": note["url"]}
 
 
 # ---------- Input checks ----------
@@ -186,7 +282,10 @@ def error_response(message, status, kind):
 
 @app.get("/")
 def index():
-    return render_template("index.html", max_name_chars=MAX_NAME_CHARS)
+    # The Random matchup button picks from these in the browser, without asking the AI.
+    matchups = [[a, b] for a, b in MATCHUPS
+                if len(a) <= MAX_NAME_CHARS and len(b) <= MAX_NAME_CHARS]
+    return render_template("index.html", max_name_chars=MAX_NAME_CHARS, matchups=matchups)
 
 
 @app.post("/api/battle")
@@ -205,7 +304,9 @@ def battle():
         try:
             # The AI is always asked in alphabetical order, so the saved copy matches the key.
             first, second = (b, a) if swapped else (a, b)
-            result, model = battle_ai.run_battle(first, second)
+            notes = look_up_fighters([first, second])
+            result, model = battle_ai.run_battle(first, second, notes=notes)
+            result["sources"] = {"a": source_of(notes[0]), "b": source_of(notes[1])}
         except BattleError as exc:
             return error_response(exc.message, ERROR_STATUS[exc.kind], exc.kind)
         except ValueError as exc:  # Names are checked above, so this shouldn't happen.
