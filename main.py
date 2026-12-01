@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from flask import Flask
 
 BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR / ".env", override=True)  # .env wins over values left in the terminal.
 
 # The debugger lets anyone who can open the page run Python code, so it's off unless FLASK_DEBUG=1.
 DEBUG = os.environ.get("FLASK_DEBUG") == "1"
