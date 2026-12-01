@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# battle.js sends this token in the X-CSRFToken header with each fight. #}
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}Power Scaling{% endblock %}</title>
+</head>
+<body>
+  {% block content %}{% endblock %}
+</body>
+</html>
