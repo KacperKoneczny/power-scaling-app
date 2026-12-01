@@ -25,6 +25,9 @@
   // makes sure nothing else, such as a javascript: link, ever becomes clickable.
   const SOURCE_SITES = ["https://vsbattles.fandom.com/wiki/", "https://en.wikipedia.org/wiki/"];
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  // Radar chart geometry, in the units of the SVG's viewBox (340 x 310).
+  const RADAR = { cx: 170, cy: 160, r: 100, labelR: 126, rings: [20, 40, 60, 80, 100] };
 
   const $ = (id) => document.getElementById(id);
   const form = $("battle-form");
@@ -198,7 +201,9 @@
     const steps = result.querySelectorAll(".reveal");
     steps.forEach((el) => el.classList.remove("shown"));
     result.querySelectorAll(".bar-fill").forEach((bar) => { bar.style.width = "0"; });
-    for (const card of result.querySelectorAll(".card")) card.classList.remove("is-winner", "is-loser");
+    $("radar").classList.remove("grown");
+    $("odds-fill-a").style.width = "50%";
+    $("odds-fill-b").style.width = "50%";
     result.hidden = false;
     $("result-heading").focus({ preventScroll: true });
     result.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
@@ -210,7 +215,7 @@
         result.querySelectorAll(`.reveal[data-step="${step}"]`)
           .forEach((el) => el.classList.add("shown"));
         if (step === 2) growBars();
-        if (step === 4) markWinner(r.winner);
+        if (step === 4) growOdds();
       }, (step - 1) * gap);
     }
   }
@@ -224,7 +229,15 @@
     }
   }
 
+  // Up to two initials for the round badge on each card, like "SG" for "Satoru Gojo".
+  function initials(name) {
+    const words = name.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+    const letters = words.slice(0, 2).map((w) => w.match(/[\p{L}\p{N}]/u)[0].toUpperCase());
+    return letters.join("") || "?";
+  }
+
   function fillCard(card, fighter) {
+    card.querySelector(".avatar").textContent = initials(fighter.name);
     card.querySelector(".card-name").textContent = fighter.name;
     card.querySelector(".card-version").textContent = fighter.version;
     card.querySelector(".card-summary").textContent = fighter.summary;
@@ -260,45 +273,142 @@
   function fillStats(r) {
     $("legend-a").textContent = r.fighter_a.name;
     $("legend-b").textContent = r.fighter_b.name;
+    $("table-name-a").textContent = r.fighter_a.name;
+    $("table-name-b").textContent = r.fighter_b.name;
+    const values = STATS.map(([key, label]) => ({
+      label, a: statValue(r.stats.a[key]), b: statValue(r.stats.b[key]),
+    }));
+
+    // The head-to-head table: each stat's numbers either side of its name, the higher one
+    // marked, and a bar under each side.
     const rows = $("stat-rows");
     rows.replaceChildren();
-    for (const [key, label] of STATS) {
-      const a = statValue(r.stats.a[key]);
-      const b = statValue(r.stats.b[key]);
-      const row = document.createElement("div");
-      row.className = "stat-row";
-      row.append(
-        statNumber(a, "side-a", a > b),
-        statBar(a, "side-a"),
-        Object.assign(document.createElement("span"), { className: "stat-label", textContent: label }),
-        statBar(b, "side-b"),
-        statNumber(b, "side-b", b > a),
+    let winsA = 0;
+    let winsB = 0;
+    for (const { label, a, b } of values) {
+      if (a > b) winsA += 1;
+      if (b > a) winsB += 1;
+      const main = el("div", "stat-main");
+      main.append(
+        statCell(a, "side-a", a > b),
+        el("span", "stat-label", label),
+        statCell(b, "side-b", b > a),
       );
+      const bars = el("div", "stat-bars");
+      bars.append(statBar(a, "side-a", a > b), statBar(b, "side-b", b > a));
+      const row = el("div", "stat-row");
+      row.append(main, bars);
       rows.append(row);
     }
+    fillScore(r, winsA, winsB);
+    drawRadar(values);
   }
 
-  function statNumber(value, side, higher) {
-    const span = document.createElement("span");
-    span.className = `stat-number ${side}${higher ? " higher" : ""}`;
-    span.textContent = String(value);
-    return span;
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
   }
 
-  function statBar(value, side) {
-    const track = document.createElement("span");
-    track.className = `bar ${side}`;
-    const fill = document.createElement("span");
-    fill.className = "bar-fill";
+  // "Goku leads 3 of 5 stats", in the leader's colour.
+  function fillScore(r, winsA, winsB) {
+    const score = $("stat-score");
+    score.replaceChildren();
+    score.classList.remove("side-a", "side-b");
+    if (winsA === winsB) {
+      score.textContent = `Level on stats, ${winsA} each`;
+      return;
+    }
+    const aLeads = winsA > winsB;
+    score.classList.add(aLeads ? "side-a" : "side-b");
+    const name = document.createElement("b");
+    name.textContent = aLeads ? r.fighter_a.name : r.fighter_b.name;
+    score.append(name, ` leads ${Math.max(winsA, winsB)} of ${STATS.length} stats`);
+  }
+
+  function statCell(value, side, higher) {
+    const cell = el("span", `stat-cell ${side}${higher ? " higher" : ""}`);
+    cell.append(el("span", "stat-number", String(value)));
+    return cell;
+  }
+
+  function statBar(value, side, higher) {
+    const track = el("span", `bar ${side}${higher ? " higher" : ""}`);
+    const fill = el("span", "bar-fill");
     fill.dataset.value = String(value);
     track.append(fill);
     return track;
+  }
+
+  // ---------- Radar chart ----------
+
+  function svg(tag, attrs) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, String(value));
+    return node;
+  }
+
+  // The point for axis i at a value from 0 to 100. Axis 0 points straight up.
+  function radarPoint(i, value, radius = RADAR.r) {
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / STATS.length;
+    const dist = (radius * value) / 100;
+    return [RADAR.cx + dist * Math.cos(angle), RADAR.cy + dist * Math.sin(angle)];
+  }
+
+  const pointList = (points) => points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+
+  function drawRadar(values) {
+    const chart = $("radar");
+    // Keep the <title>, replace the drawing.
+    chart.querySelectorAll(":scope > :not(title)").forEach((node) => node.remove());
+
+    const grid = svg("g", { class: "grid" });
+    RADAR.rings.forEach((ring, idx) => {
+      const pts = STATS.map((_, i) => radarPoint(i, ring));
+      grid.append(svg("polygon", {
+        class: idx === RADAR.rings.length - 1 ? "ring outer" : "ring", points: pointList(pts),
+      }));
+    });
+    STATS.forEach((_, i) => {
+      const [x, y] = radarPoint(i, 100);
+      grid.append(svg("line", { class: "spoke", x1: RADAR.cx, y1: RADAR.cy, x2: x, y2: y }));
+    });
+    chart.append(grid);
+
+    for (const side of ["a", "b"]) {
+      const shape = svg("g", { class: `shape ${side}` });
+      shape.style.transformOrigin = `${RADAR.cx}px ${RADAR.cy}px`;
+      const pts = values.map((v, i) => radarPoint(i, v[side]));
+      shape.append(svg("polygon", { class: "area", points: pointList(pts) }));
+      for (const [x, y] of pts) shape.append(svg("circle", { class: "pt", cx: x, cy: y, r: 3.5 }));
+      chart.append(shape);
+    }
+
+    // Axis names with both values underneath, e.g. "STRENGTH" over "88 · 95".
+    values.forEach((v, i) => {
+      const [x, y] = radarPoint(i, 100, RADAR.labelR);
+      const anchor = Math.abs(x - RADAR.cx) < 8 ? "middle" : x > RADAR.cx ? "start" : "end";
+      const top = i === 0 ? y - 14 : y;
+      const label = svg("text", { class: "axis-label", x, y: top, "text-anchor": anchor });
+      label.textContent = v.label;
+      const nums = svg("text", { class: "axis-values", x, y: top + 14, "text-anchor": anchor });
+      const a = svg("tspan", { class: "val-a" });
+      a.textContent = String(v.a);
+      const sep = svg("tspan", { class: "val-sep" });
+      sep.textContent = " · ";
+      const b = svg("tspan", { class: "val-b" });
+      b.textContent = String(v.b);
+      nums.append(a, sep, b);
+      chart.append(label, nums);
+    });
   }
 
   function growBars() {
     for (const fill of result.querySelectorAll(".bar-fill")) {
       fill.style.width = `${fill.dataset.value}%`;
     }
+    $("radar").classList.add("grown");
   }
 
   function fillFight(text) {
@@ -323,6 +433,7 @@
       name.textContent = "DRAW";
       wins.textContent = "";
       $("verdict-confidence").textContent = "";
+      $("odds").hidden = true;
       $("verdict-draw").textContent = r.draw_reason || "";
       $("verdict-draw").hidden = false;
       $("verdict-factors-wrap").hidden = !r.deciding_factors.length;
@@ -331,7 +442,14 @@
       verdict.classList.add(r.winner === "a" ? "side-a" : "side-b");
       name.textContent = winner.name;
       wins.textContent = "WINS";
-      $("verdict-confidence").textContent = `${statValue(r.confidence)}% confidence`;
+      const confidence = statValue(r.confidence);
+      $("verdict-confidence").textContent = `${confidence}% confidence`;
+      // The bar splits 100 between the two: the winner gets the AI's confidence.
+      const shareA = r.winner === "a" ? confidence : 100 - confidence;
+      $("odds-a").textContent = `${shareA}%`;
+      $("odds-b").textContent = `${100 - shareA}%`;
+      $("odds").dataset.shareA = String(shareA);
+      $("odds").hidden = false;
       $("verdict-draw").hidden = true;
       $("verdict-draw").textContent = "";
       $("verdict-factors-wrap").hidden = false;
@@ -340,10 +458,12 @@
     $("closing-line").textContent = r.closing_line;
   }
 
-  function markWinner(winner) {
-    if (winner === "draw") return;
-    $("card-a").classList.add(winner === "a" ? "is-winner" : "is-loser");
-    $("card-b").classList.add(winner === "b" ? "is-winner" : "is-loser");
+  function growOdds() {
+    const odds = $("odds");
+    if (odds.hidden) return;
+    const shareA = Number(odds.dataset.shareA);
+    $("odds-fill-a").style.width = `${shareA}%`;
+    $("odds-fill-b").style.width = `${100 - shareA}%`;
   }
 
   function fillMeta(data) {

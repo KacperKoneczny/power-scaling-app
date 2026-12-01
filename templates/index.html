@@ -1,8 +1,16 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="site-header">
-  <h1 class="logo">Power <span>Scaling</span></h1>
-  <p class="tagline">Two combatants enter. The AI decides who leaves.</p>
+<nav class="topbar">
+  <div class="topbar-inner">
+    <span class="brand"><span class="brand-mark" aria-hidden="true">VS</span> Power <span>Scaling</span></span>
+    <span class="topbar-note">AI battle analysis</span>
+  </div>
+</nav>
+
+<header class="hero">
+  <p class="eyebrow"><span class="dot" aria-hidden="true"></span> Anyone or anything, head to head</p>
+  <h1 class="hero-title">Who would <span>win?</span></h1>
+  <p class="tagline">Two combatants enter. The AI compares their stats, writes the fight and decides who leaves.</p>
 </header>
 
 <main>
@@ -20,10 +28,10 @@
     </div>
 
     <div class="controls">
-      <button type="button" id="random-btn" class="btn btn-ghost">🎲 Random matchup</button>
       <button type="submit" id="fight-btn" class="btn btn-fight">Fight!</button>
+      <button type="button" id="random-btn" class="btn btn-ghost">Random matchup</button>
     </div>
-    <p class="hint">Anyone or anything, up to {{ max_name_chars }} characters each.</p>
+    <p class="hint">Up to {{ max_name_chars }} characters each.</p>
   </form>
 
   <p id="error" class="error" role="alert" hidden></p>
@@ -44,9 +52,14 @@
 
     <div class="reveal cards" data-step="1">
       <article class="card side-a" id="card-a">
-        <p class="card-side">Fighter A</p>
-        <h3 class="card-name"></h3>
-        <p class="card-version"></p>
+        <div class="card-head">
+          <span class="avatar" aria-hidden="true"></span>
+          <div class="card-titles">
+            <p class="card-side">Fighter A</p>
+            <h3 class="card-name"></h3>
+            <p class="card-version"></p>
+          </div>
+        </div>
         <p class="card-summary"></p>
         <h4>Notable feats</h4>
         <ul class="card-feats"></ul>
@@ -54,10 +67,16 @@
         <ul class="card-weaknesses"></ul>
         <p class="card-source" hidden></p>
       </article>
+      <div class="cards-vs" aria-hidden="true">VS</div>
       <article class="card side-b" id="card-b">
-        <p class="card-side">Fighter B</p>
-        <h3 class="card-name"></h3>
-        <p class="card-version"></p>
+        <div class="card-head">
+          <span class="avatar" aria-hidden="true"></span>
+          <div class="card-titles">
+            <p class="card-side">Fighter B</p>
+            <h3 class="card-name"></h3>
+            <p class="card-version"></p>
+          </div>
+        </div>
         <p class="card-summary"></p>
         <h4>Notable feats</h4>
         <ul class="card-feats"></ul>
@@ -68,12 +87,28 @@
     </div>
 
     <div class="reveal panel stats" data-step="2">
-      <h3 class="section-title">Stats</h3>
-      <div class="stats-legend">
-        <span class="side-a" id="legend-a"></span>
-        <span class="side-b" id="legend-b"></span>
+      <div class="panel-head">
+        <h3 class="section-title">Stats head to head</h3>
+        <p class="stat-score" id="stat-score"></p>
       </div>
-      <div id="stat-rows"></div>
+      <div class="stats-layout">
+        <figure class="radar-wrap">
+          <svg id="radar" class="radar" viewBox="0 0 340 310" role="img"
+               aria-labelledby="radar-title"><title id="radar-title">Stats compared on a radar chart</title></svg>
+          <figcaption class="stats-legend">
+            <span class="side-a"><i class="swatch" aria-hidden="true"></i><span id="legend-a"></span></span>
+            <span class="side-b"><i class="swatch" aria-hidden="true"></i><span id="legend-b"></span></span>
+          </figcaption>
+        </figure>
+        <div class="stat-table">
+          <div class="stat-table-head" aria-hidden="true">
+            <span class="side-a" id="table-name-a"></span>
+            <span></span>
+            <span class="side-b" id="table-name-b"></span>
+          </div>
+          <div id="stat-rows"></div>
+        </div>
+      </div>
       <p class="stats-note">0 is nothing at all, 30 an ordinary adult, 50 a peak human, 90 and up planet-level or beyond.</p>
     </div>
 
@@ -85,13 +120,27 @@
     <div class="reveal panel verdict" data-step="4" id="verdict">
       <h3 class="section-title">Verdict</h3>
       <p class="verdict-winner"><span id="verdict-name"></span> <span id="verdict-wins"></span></p>
-      <p class="verdict-confidence" id="verdict-confidence"></p>
+      <div class="odds" id="odds" hidden>
+        <div class="odds-labels">
+          <span class="side-a" id="odds-a"></span>
+          <span class="odds-caption">AI confidence</span>
+          <span class="side-b" id="odds-b"></span>
+        </div>
+        <div class="odds-bar" aria-hidden="true">
+          <span class="odds-fill side-a" id="odds-fill-a"></span>
+          <span class="odds-fill side-b" id="odds-fill-b"></span>
+        </div>
+      </div>
+      <p class="verdict-confidence sr-only" id="verdict-confidence"></p>
       <p class="verdict-draw" id="verdict-draw" hidden></p>
       <div id="verdict-factors-wrap">
         <h4>Deciding factors</h4>
         <ul id="verdict-factors"></ul>
       </div>
-      <p class="closing-line" id="closing-line"></p>
+      <blockquote class="key-moment">
+        <p class="key-moment-label">Key moment</p>
+        <p class="closing-line" id="closing-line"></p>
+      </blockquote>
     </div>
 
     <div class="reveal result-footer" data-step="4">
