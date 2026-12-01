@@ -1,0 +1,6 @@
+plan.md
+.env
+.venv/
+__pycache__/
+battles.db
+.DS_Store
