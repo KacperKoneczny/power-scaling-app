@@ -61,7 +61,8 @@ The combatants:
 Rules of the fight:
 - Use canon feats only: what the source material actually shows. Never invent abilities, gear or feats.
 - Both fighters are at full power, with no prep time and no knowledge of each other. They fight until one is killed or knocked out.
-- Real-world objects and animals follow real physics. A toaster can't walk unless something makes it move.
+- Inanimate objects come alive, like cartoon characters such as Lightning McQueen from Cars or the toys in Toy Story. This applies to every object, even a rock or a spoon. A living object is conscious: it thinks, sees and talks like an ordinary adult (intelligence around 30), and it fights to win. It moves itself, steers and aims in a way that suits its shape: a car drives, a rock or boulder rolls and leaps, a toaster hops and fires toast, a pencil stabs. It keeps the real size, weight, material and features of the object, so a car still drives at its real top speed and a boulder still weighs tons and is as hard as stone. Rate its strength and durability from that real weight and material. Give it no powers beyond that, and rate it on the stats scale like any other fighter.
+- Animals follow real physics.
 - Real people are judged only by what they can really do. Keep their action cartoonish, never graphic.
 - Keep all violence at the level of an action cartoon: no gore.
 
