@@ -201,8 +201,10 @@ class BadAnswer(Exception):
 
 def get_models():
     """OPENROUTER_MODEL first, then OPENROUTER_FALLBACK_MODELS, without repeats or blanks.
-    OpenRouter rejects more than MAX_MODELS, so any extra fallbacks are left out."""
-    models = [os.environ.get("OPENROUTER_MODEL", "")]
+    OpenRouter rejects more than MAX_MODELS, so any extra fallbacks are left out.
+    Both settings are split on commas. OpenRouter reads "a:free,b" sent as one model ID as the
+    paid version of model a, so a comma-separated list must never be sent as a single entry."""
+    models = os.environ.get("OPENROUTER_MODEL", "").split(",")
     models += os.environ.get("OPENROUTER_FALLBACK_MODELS", "").split(",")
     clean = []
     for model in models:
