@@ -11,15 +11,6 @@
     ["intelligence", "Intelligence"],
     ["abilities", "Abilities"],
   ];
-  const SPLASH_LINES = [
-    "Checking the wikis…",
-    "Analysing the combatants…",
-    "Checking canon feats…",
-    "Calculating speed and strength…",
-    "Looking for weaknesses…",
-    "Writing the fight…",
-    "Reaching a verdict…",
-  ];
   const REVEAL_GAP_MS = 700; // Pause between each part of the result.
   // The only sites a source link may point to. The server builds the links, and this check
   // makes sure nothing else, such as a javascript: link, ever becomes clickable.
@@ -161,28 +152,20 @@
   function startSplash(a, b) {
     $("splash-a").textContent = a;
     $("splash-b").textContent = b;
-    $("splash-line").textContent = SPLASH_LINES[0];
     $("splash-seconds").textContent = "0";
     loading.hidden = false;
-    // Restart the slide-in animation each fight.
-    loading.classList.remove("play");
-    void loading.offsetWidth;
-    loading.classList.add("play");
     loading.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
 
     const started = Date.now();
     splashClock = setInterval(() => {
       const seconds = Math.floor((Date.now() - started) / 1000);
       $("splash-seconds").textContent = String(seconds);
-      const line = SPLASH_LINES[Math.min(Math.floor(seconds / 6), SPLASH_LINES.length - 1)];
-      $("splash-line").textContent = line;
     }, 1000);
   }
 
   function stopSplash() {
     clearInterval(splashClock);
     loading.hidden = true;
-    loading.classList.remove("play");
   }
 
   // ---------- Result ----------
@@ -229,15 +212,7 @@
     }
   }
 
-  // Up to two initials for the round badge on each card, like "SG" for "Satoru Gojo".
-  function initials(name) {
-    const words = name.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
-    const letters = words.slice(0, 2).map((w) => w.match(/[\p{L}\p{N}]/u)[0].toUpperCase());
-    return letters.join("") || "?";
-  }
-
   function fillCard(card, fighter) {
-    card.querySelector(".avatar").textContent = initials(fighter.name);
     card.querySelector(".card-name").textContent = fighter.name;
     card.querySelector(".card-version").textContent = fighter.version;
     card.querySelector(".card-summary").textContent = fighter.summary;
