@@ -6,10 +6,21 @@ A local website where you type in any two combatants and an AI decides who wins,
 
 You need Python 3.10 or newer and an OpenRouter account.
 
+**Mac (Terminal)**
+
 ```bash
 cd power-scaling-app
 python3 -m venv .venv
 source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+**Windows (PowerShell)**
+
+```powershell
+cd power-scaling-app
+py -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
@@ -29,7 +40,9 @@ Then start the app and open http://127.0.0.1:5000:
 python main.py
 ```
 
-`FLASK_DEBUG=1 python main.py` turns on Flask's debugger and auto-reload. Only use it on your own machine.
+`FLASK_DEBUG=1 python main.py` turns on Flask's debugger and auto-reload. Only use it on your own machine. In PowerShell, use `$env:FLASK_DEBUG = "1"; python main.py` instead. The variable stays set for that PowerShell window, and `Remove-Item Env:FLASK_DEBUG` turns it off.
+
+Once the venv is active, `python main.py`, `python battle_ai.py ...`, `python research.py ...` and `python smoke_test.py` work the same in Terminal and PowerShell.
 
 ## OpenRouter settings
 

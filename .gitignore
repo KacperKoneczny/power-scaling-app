@@ -4,3 +4,5 @@ plan.md
 __pycache__/
 battles.db
 .DS_Store
+Thumbs.db
+desktop.ini

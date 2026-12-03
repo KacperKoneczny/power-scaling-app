@@ -3,9 +3,12 @@
 Run with `python smoke_test.py`. Each case prints PASS or FAIL, and the exit code is 1 if any
 case failed. The app's real battles.db is never touched: the tests use a temporary database.
 """
+import importlib.util
+import io
 import json
 import logging
 import os
+import random
 import re
 import sqlite3
 import sys
@@ -625,6 +628,98 @@ def _():
     old = answer()
     check(main.swap_sides(old)["fighter_a"] == old["fighter_b"], "old result didn't swap")
     check("sources" not in main.swap_sides(old), "sources appeared on an old result")
+
+
+# ---------- Windows output encoding ----------
+
+# Before the fix battle_ai.py has no use_utf8_output, so this does nothing and the real error shows.
+use_utf8_output = getattr(battle_ai, "use_utf8_output", lambda streams=None: None)
+
+
+def print_to_windows_stream(text, encoding="cp1252"):
+    """Prints text to a stand-in for a redirected Windows stdout. Returns the bytes written."""
+    buf = io.BytesIO()
+    stream = io.TextIOWrapper(buf, encoding=encoding)
+    use_utf8_output([stream])
+    print(text, file=stream)
+    stream.flush()
+    return buf.getvalue()
+
+
+@case("A result with characters outside cp1252 prints as UTF-8 to redirected Windows output")
+def _():
+    payload = json.dumps({"winner": "Señor → ✓"}, ensure_ascii=False)
+    written = print_to_windows_stream(payload)
+    check(written == (payload + "\n").encode("utf-8"), f"wrote {written!r}")
+
+
+@case("Random text outside cp1252 prints as UTF-8 to redirected Windows output")
+def _():
+    rng = random.Random(20240601)
+    chars = ([chr(c) for c in range(0x20, 0x7F)] + [chr(c) for c in range(0xA1, 0x100)]
+             + ["→", "✓", "★", "—", "日", "本", "語", "😀", "🚀", "\n"])
+    unencodable = ["→", "✓", "★", "日", "本", "語", "😀", "🚀"]
+    for _ in range(300):
+        text = [rng.choice(chars) for _ in range(rng.randint(0, 40))]
+        text.insert(rng.randint(0, len(text)), rng.choice(unencodable))
+        payload = json.dumps({"fight": "".join(text)}, ensure_ascii=False)
+        try:
+            written = print_to_windows_stream(payload)
+        except UnicodeEncodeError as exc:
+            raise AssertionError(f"{exc!r} for {payload!r}")
+        check(written == (payload + "\n").encode("utf-8"), f"wrote {written!r} for {payload!r}")
+
+
+def print_to_utf8_stream(text, errors, fix):
+    """Prints text to a UTF-8 stream, as on macOS. Returns the bytes written and stream.errors."""
+    buf = io.BytesIO()
+    stream = io.TextIOWrapper(buf, encoding="utf-8", errors=errors)
+    if fix:
+        use_utf8_output([stream])
+    print(text, file=stream)
+    stream.flush()
+    return buf.getvalue(), stream.errors
+
+
+@case("Output to a UTF-8 stream is byte-for-byte the same, error handler included")
+def _():
+    rng = random.Random(20240601)
+    chars = ([chr(c) for c in range(0x20, 0x7F)] + [chr(c) for c in range(0xA1, 0x100)]
+             + ["→", "✓", "★", "—", "日", "本", "語", "😀", "🚀", "\n"])
+    for errors in ("strict", "backslashreplace"):
+        for _ in range(300):
+            text = "".join(rng.choice(chars) for _ in range(rng.randint(0, 40)))
+            payload = json.dumps({"fight": text}, ensure_ascii=False)
+            plain = print_to_utf8_stream(payload, errors, fix=False)
+            fixed = print_to_utf8_stream(payload, errors, fix=True)
+            check(fixed == plain, f"{errors}: {fixed!r} != {plain!r} for {payload!r}")
+            check(fixed[1] == errors, f"errors changed to {fixed[1]!r}")
+
+
+@case("use_utf8_output skips streams that can't be reconfigured")
+def _():
+    use_utf8_output([None, io.StringIO()])
+
+
+@case("Importing battle_ai leaves stdout and stderr alone")
+def _():
+    # A separate copy, so the stand-ins already set on battle_ai stay in place. The cp1252
+    # stand-ins would show a switch to UTF-8 made at import time.
+    modes = ("strict", "backslashreplace")
+    stand_ins = [io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors=e) for e in modes]
+    spec = importlib.util.spec_from_file_location("battle_ai_import_check", battle_ai.__file__)
+    saved = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = stand_ins
+    try:
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    finally:
+        sys.stdout, sys.stderr = saved
+    for stream, errors in zip(stand_ins, modes):
+        check((stream.encoding, stream.errors) == ("cp1252", errors),
+              f"import changed a stream to {stream.encoding}/{stream.errors}")
+    real = sys.stdout.encoding, sys.stdout.errors
+    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    check((sys.stdout.encoding, sys.stdout.errors) == real, "import changed sys.stdout")
 
 
 # ---------- Summary ----------

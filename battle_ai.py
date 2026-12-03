@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 
 import requests
@@ -485,7 +486,15 @@ def run_battle(a, b, models=None, notes=None):
         return result, model
 
 
+def use_utf8_output(streams=None):
+    """Print UTF-8 even when Windows redirects output to a file or pipe in its own code page."""
+    for stream in streams if streams is not None else (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
+
+
 if __name__ == "__main__":
+    use_utf8_output()
     import argparse
     from pathlib import Path
 
